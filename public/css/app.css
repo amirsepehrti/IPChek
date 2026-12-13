@@ -15,7 +15,7 @@
   --line-strong: #3a4046;
   --text: #e6e9e6;
   --muted: #8b9490;
-  --faint: #646d69;
+  --faint: #7d8782;
 
   --amber: #ffb020;
   --amber-dim: #6b4a10;
@@ -44,11 +44,11 @@
   --line-strong: #c7ccc6;
   --text: #15191a;
   --muted: #5d6864;
-  --faint: #8b9490;
+  --faint: #656e6a;
 
   --amber: #a86800;
   --amber-dim: #f2dcb0;
-  --green: #1c8f4f;
+  --green: #177f45;
   --red: #c33339;
   --cyan: #0d7686;
 
@@ -122,6 +122,9 @@ a:hover { text-decoration: underline; }
 }
 .brand svg { display: block; }
 .brand:hover { text-decoration: none; }
+/* On a phone the wordmark is hidden, leaving an 18px logo as the whole link;
+   pad it out to something a thumb can actually land on. */
+.brand { padding: 6px 4px; margin-inline-start: -4px; }
 
 .tabs {
   display: flex;
@@ -244,7 +247,9 @@ body[dir="rtl"] .readout .label { letter-spacing: 0; text-transform: none; font-
   font-size: 26px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  line-height: 1.15;
+  /* Flag emoji and tall digits are drawn above the nominal em box; anything
+     under ~1.3 clips their tops. */
+  line-height: 1.3;
   margin-top: 4px;
   font-variant-numeric: tabular-nums;
 }
@@ -355,10 +360,19 @@ label.field > span {
 }
 body[dir="rtl"] label.field > span { letter-spacing: 0; text-transform: none; font-size: 12px; }
 
-.check { display: flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; }
-.check input { width: auto; accent-color: var(--amber); }
+.check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; min-height: 32px; }
+.check input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
 
 .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+/* A checkbox has no label above it, so align it with the inputs rather than
+   with the tops of their labels. */
+.toolbar .toolbar-check { min-width: auto; padding-block: 5px; }
 /* A field's label is usually wider than its control, so size fields to the
    label — otherwise two labels run into each other while the inputs look fine. */
 .toolbar .field { min-width: 174px; }
@@ -392,13 +406,16 @@ body[dir="rtl"] label.field > span { letter-spacing: 0; text-transform: none; fo
 
 .watch-card { display: flex; flex-direction: column; gap: 10px; }
 .watch-head { display: flex; align-items: center; gap: 10px; }
-.watch-flag { font-size: 22px; line-height: 1; }
+.watch-flag { font-size: 22px; line-height: 1.25; }
 .watch-name { font-weight: 600; font-size: 14px; }
 .watch-meta { color: var(--muted); font-size: 11px; }
 .watch-stats { display: flex; gap: 16px; flex-wrap: wrap; }
-.watch-stats .n { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.watch-stats .n { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.3; }
 .watch-stats .k { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--faint); }
 body[dir="rtl"] .watch-stats .k { letter-spacing: 0; text-transform: none; font-size: 11px; }
+.watch-when { display: block; }
+.watch-when + .watch-when { margin-top: 2px; }
+
 .watch-foot {
   display: flex;
   align-items: center;
@@ -429,7 +446,7 @@ body[dir="rtl"] .watch-stats .k { letter-spacing: 0; text-transform: none; font-
   transition: border-color 0.12s, background 0.12s;
 }
 .country-tile:hover { border-color: var(--amber); background: var(--raised); color: inherit; }
-.country-tile .f { font-size: 19px; line-height: 1; }
+.country-tile .f { font-size: 19px; line-height: 1.25; }
 .country-tile .n { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .country-tile .c { font-size: 10px; color: var(--faint); letter-spacing: 0.1em; }
 .country-tile.watched { border-inline-start: 2px solid var(--amber); }
@@ -453,9 +470,82 @@ th {
 }
 body[dir="rtl"] th { letter-spacing: 0; text-transform: none; font-size: 11px; }
 td { padding: 9px 11px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+td .sub { font-size: 10px; color: var(--muted); white-space: nowrap; }
+
+/* The watch list carries two timestamps, a range summary and three buttons.
+   Left to itself the row overflows even at laptop width and hides the actions,
+   so the roomy cells are allowed to wrap and the buttons are kept compact. */
+.stacked-table td { padding: 9px 9px; }
+.stacked-table td.ranges { white-space: normal; min-width: 11ch; }
+.stacked-table td.actions { padding-inline-start: 4px; }
+.stacked-table td.actions button { padding: 5px 8px; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: var(--raised); }
 td.actions { text-align: end; white-space: nowrap; }
+
+/* ------------------------------------------------- watch list on a phone */
+
+/*
+ * A table narrower than its content hides the right-hand columns behind a
+ * horizontal scroll with no affordance. On the watch list those columns hold
+ * every action, so the rows become cards instead: each cell is labelled by the
+ * heading it belonged to and the actions sit at the bottom where a thumb can
+ * reach them.
+ *
+ * The breakpoint is where the full row stops fitting, measured rather than
+ * guessed — not a phone-sized one. A 1024px laptop still cut off the Remove
+ * button, so it gets cards too.
+ */
+@media (max-width: 1160px) {
+  .stacked-table thead { display: none; }
+  .stacked-table,
+  .stacked-table tbody,
+  .stacked-table tr,
+  .stacked-table td { display: block; width: auto; }
+
+  .stacked-table tr {
+    border-bottom: 1px solid var(--line);
+    padding: 12px 2px;
+  }
+  .stacked-table tr:last-child { border-bottom: 0; }
+  .stacked-table tbody tr:hover { background: none; }
+
+  .stacked-table td {
+    border: 0;
+    padding: 3px 11px;
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  /* The column heading travels with the cell, so a value is never orphaned. */
+  .stacked-table td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    /* Holds the label at the start so everything after it groups at the end,
+       instead of each node drifting to its own corner. */
+    margin-inline-end: auto;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--faint);
+  }
+  body[dir="rtl"] .stacked-table td[data-label]::before {
+    letter-spacing: 0;
+    text-transform: none;
+    font-size: 11px;
+  }
+
+  .stacked-table td.actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .stacked-table td.actions button { flex: 1 1 auto; justify-content: center; min-height: 34px; }
+}
 
 /* -------------------------------------------------------------- event feed */
 
