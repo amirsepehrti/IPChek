@@ -117,10 +117,24 @@ function setLanguage(locale) {
 const familyChip = (family) => `<span class="chip v${family}">IPv${family}</span>`;
 
 function statusDot(monitor) {
-  if (!monitor.enabled) return '<span class="dot idle"></span>';
-  if (monitor.lastStatus === 'error') return '<span class="dot bad"></span>';
-  if (monitor.lastStatus === 'ok') return '<span class="dot ok"></span>';
-  return '<span class="dot idle"></span>';
+  const [kind, label] = !monitor.enabled
+    ? ['idle', t('monitors.paused')]
+    : monitor.lastStatus === 'error'
+      ? ['bad', t('changes.error')]
+      : monitor.lastStatus === 'ok'
+        ? ['ok', t('monitors.active')]
+        : ['idle', t('common.never')];
+  // Colour alone is not a status: name it for screen readers and on hover.
+  return `<span class="dot ${kind}" role="img" aria-label="${escape(label)}" title="${escape(label)}"></span>`;
+}
+
+/** Hostname of a URL, for link text that does not wrap across three lines. */
+function hostOf(url) {
+  try {
+    return new URL(url).host.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
 }
 
 function emptyState(title, body, cta) {
@@ -239,9 +253,13 @@ function watchCard(monitor) {
     <div id="map-${monitor.id}"><div class="skeleton" style="height:46px"></div></div>
 
     <div class="watch-foot">
-      <span title="${escape(formatStamp(changed))}">
-        ${escape(t('overview.lastChange'))}:
-        <span class="stamp">${changed && monitor.lastChangeAt ? escape(formatStamp(changed)) : escape(t('overview.noChangeYet'))}</span>
+      <span>
+        <span class="watch-when">${escape(t('overview.lastChange'))}:
+          <span class="stamp">${changed && monitor.lastChangeAt ? escape(formatStamp(changed)) : escape(t('overview.noChangeYet'))}</span>
+        </span>
+        <span class="watch-when muted">${escape(t('overview.lastCheck'))}:
+          <span class="stamp">${escape(formatStamp(monitor.lastCheckedAt))}</span>
+        </span>
       </span>
       <span class="row" style="gap:6px">
         <button class="ghost" data-open-country="${escape(monitor.country)}" data-source="${escape(monitor.source)}">${escape(t('common.open'))}</button>
@@ -312,6 +330,9 @@ async function renderCountries() {
   const onlyWatched = $('#only-watched').checked;
   const list = onlyWatched ? countries.filter((c) => c.monitored) : countries;
   state.countries = countries;
+
+  const count = $('#country-count');
+  if (count) count.textContent = t('countries.count', { n: formatNumber(list.length) });
 
   if (!list.length) {
     grid.innerHTML = `<div class="empty" style="grid-column:1/-1">${escape(t('countries.none'))}</div>`;
@@ -602,7 +623,7 @@ async function renderMonitors() {
     return;
   }
 
-  host.innerHTML = `<div class="table-wrap"><table>
+  host.innerHTML = `<div class="table-wrap"><table class="stacked-table">
     <thead><tr>
       <th>${escape(t('monitors.colCountry'))}</th>
       <th>${escape(t('monitors.colFamily'))}</th>
@@ -647,17 +668,17 @@ function monitorRow(monitor, defaultInterval) {
 
   const interval = monitor.intervalMinutes || defaultInterval;
   return `<tr>
-    <td>
+    <td data-label="${escape(t('monitors.colCountry'))}">
       <div class="row nowrap" style="gap:7px;flex-wrap:nowrap">${statusDot(monitor)} <span>${monitor.flag}</span>
       <span>${escape(isRtl() ? monitor.nameFa : monitor.name)}</span>
       <span class="muted ltr">${escape(monitor.country)}</span></div>
       ${monitor.lastError ? `<div class="muted" style="font-size:11px;color:var(--red)">${escape(monitor.lastError)}</div>` : ''}
     </td>
-    <td class="nowrap">${families.map(familyChip).join(' ')}</td>
-    <td class="ltr">${escape(monitor.source)}<div class="muted" style="font-size:10px">${escape(t('monitors.every'))} ${interval}m</div></td>
-    <td class="nowrap ltr">${escape(ranges)}</td>
-    <td class="nowrap"><span class="stamp">${escape(formatStamp(monitor.lastCheckedAt))}</span></td>
-    <td class="nowrap">${
+    <td class="nowrap" data-label="${escape(t('monitors.colFamily'))}">${families.map(familyChip).join(' ')}</td>
+    <td class="ltr" data-label="${escape(t('monitors.colSource'))}">${escape(monitor.source)}<div class="sub">${escape(t('monitors.every'))} <span class="ltr">${interval}m</span></div></td>
+    <td class="ranges ltr" data-label="${escape(t('monitors.colRanges'))}">${escape(ranges)}</td>
+    <td class="nowrap" data-label="${escape(t('monitors.colChecked'))}"><span class="stamp">${escape(formatStamp(monitor.lastCheckedAt))}</span></td>
+    <td class="nowrap" data-label="${escape(t('monitors.colChanged'))}">${
       monitor.lastChangeAt
         ? `<span class="stamp">${escape(formatStamp(monitor.lastChangeAt))}</span>`
         : `<span class="muted">${escape(t('overview.noChangeYet'))}</span>`
@@ -904,7 +925,9 @@ function renderAbout() {
                 isRtl() ? source.descriptionFa : source.description,
               )}</p>
               <p style="margin:4px 0 0;font-size:11px">
-                <a href="${escape(source.homepage)}" target="_blank" rel="noopener" class="ltr">${escape(source.homepage)}</a>
+                <a href="${escape(source.homepage)}" target="_blank" rel="noopener" class="ltr">${escape(
+                  hostOf(source.homepage),
+                )} ↗</a>
               </p>
             </div>`,
           )
