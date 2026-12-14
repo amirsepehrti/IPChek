@@ -3,8 +3,18 @@
  *
  * The whole address space is divided into 256 buckets and each bucket reports
  * the fraction of itself a country covers. IPv4 buckets are the /8 blocks, so
- * bucket 185 is 185.0.0.0/8. IPv6 buckets slice the global unicast range
- * 2000::/3, which is where every real allocation lives.
+ * bucket 185 is 185.0.0.0/8.
+ *
+ * IPv6 slices 2000::–3000:: rather than the whole of 2000::/3. Everything the
+ * registries have handed out sits below 3000:: — APNIC at 2400::, ARIN at
+ * 2600::, LACNIC at 2800::, RIPE at 2a00::, AFRINIC at 2c00:: — so spanning the
+ * full /3 spent half the width on space nobody holds and squeezed every country
+ * into two or three buckets. Over the allocated range the same data spreads
+ * across the strip and the registry a country draws from is visible at a glance.
+ *
+ * The end of the span is 3000:: rather than a tighter 2e00:: so that each
+ * bucket is exactly 16 hextets wide, which puts every registry boundary on a
+ * bucket edge. Otherwise a bar could sit on the wrong side of its own label.
  *
  * The result is a compact fingerprint of where a country's addresses sit, and
  * it is small enough (256 numbers) to hand to a browser for every country on
@@ -14,17 +24,28 @@
 export const BUCKETS = 256;
 
 const V4_BUCKET_BITS = 24n; // 2^24 addresses per /8
-const V6_BASE = 0x2000n << 112n; // 2000::
-const V6_SPAN_BITS = 125n; // 2000::/3 holds 2^125 addresses
-const V6_BUCKET_BITS = V6_SPAN_BITS - 8n; // divided into 256 buckets
+
+/** The slice of IPv6 the registries actually allocate from. */
+export const V6_FIRST_HEXTET = 0x2000;
+export const V6_LAST_HEXTET = 0x3000;
+const V6_BASE = BigInt(V6_FIRST_HEXTET) << 112n; // 2000::
+const V6_SPAN = (BigInt(V6_LAST_HEXTET) - BigInt(V6_FIRST_HEXTET)) << 112n;
+
+/** Where each registry's IPv6 range begins, for labelling the axis. */
+export const V6_REGISTRIES = [
+  { hextet: 0x2400, name: 'APNIC' },
+  { hextet: 0x2600, name: 'ARIN' },
+  { hextet: 0x2800, name: 'LACNIC' },
+  { hextet: 0x2a00, name: 'RIPE' },
+  { hextet: 0x2c00, name: 'AFRINIC' },
+];
 
 /** Bucket index for a single address value, or -1 when out of range. */
 export function bucketOf(version, value) {
   if (version === 4) return Number(value >> V4_BUCKET_BITS);
   const offset = value - V6_BASE;
-  if (offset < 0n) return -1;
-  const index = Number(offset >> V6_BUCKET_BITS);
-  return index >= BUCKETS ? -1 : index;
+  if (offset < 0n || offset >= V6_SPAN) return -1;
+  return Number((offset * BigInt(BUCKETS)) / V6_SPAN);
 }
 
 /**
@@ -86,8 +107,9 @@ function buildDensityMap(nets) {
 /** Human label for a bucket, used in tooltips. */
 export function bucketLabel(index, family) {
   if (family === 6) {
-    const hextet = 0x2000 + Math.floor((index * 8192) / BUCKETS);
-    return `${hextet.toString(16)}00::/24 region`;
+    const span = V6_LAST_HEXTET - V6_FIRST_HEXTET;
+    const hextet = V6_FIRST_HEXTET + Math.floor((index * span) / BUCKETS);
+    return `${hextet.toString(16)}::`;
   }
   return `${index}.0.0.0/8`;
 }

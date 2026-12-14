@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import { parseDelegatedFile } from '../src/sources/rir.js';
 import { describeSources, getSource, sourceIds } from '../src/sources/index.js';
 import { formatCidr, countAddresses, parseCidr } from '../src/lib/ipnet.js';
-import { buildSpaceMap, bucketOf, BUCKETS } from '../src/lib/spacemap.js';
+import {
+  buildSpaceMap,
+  bucketOf,
+  BUCKETS,
+  V6_FIRST_HEXTET,
+  V6_LAST_HEXTET,
+  V6_REGISTRIES,
+} from '../src/lib/spacemap.js';
 import { countryInfo, isValidCode, allCountries, flagOf, searchCountries } from '../src/lib/countries.js';
 
 /* -------------------------------------------------------------- RIR parsing */
@@ -111,7 +118,7 @@ test('the IPv4 space map reports coverage per /8', () => {
   assert.equal(bucketOf(4, parseCidr('185.1.2.0/24').base), 185);
 });
 
-test('the IPv6 space map reports allocation density inside 2000::/3', () => {
+test('the IPv6 space map reports allocation density', () => {
   const nets = ['2001:db8::/32', '2001:db9::/32', '2a00:1450::/32'].map(parseCidr);
   const buckets = buildSpaceMap(nets, 6);
   assert.equal(buckets.length, BUCKETS);
@@ -120,6 +127,43 @@ test('the IPv6 space map reports allocation density inside 2000::/3', () => {
   assert.equal(buckets[busiest], 1, 'the densest bucket normalises to full height');
   assert.ok(buckets.some((value) => value > 0 && value < 1), 'a lone allocation is shorter than a pair');
   // Anything outside global unicast is off the map rather than clamped to zero.
+  assert.equal(bucketOf(6, parseCidr('fe80::/10').base), -1);
+});
+
+test('the IPv6 map spans the range registries actually allocate from', () => {
+  // Spanning the whole of 2000::/3 spent most of the width on space nobody
+  // holds and squeezed every country into a couple of buckets.
+  assert.equal(V6_FIRST_HEXTET, 0x2000);
+  assert.equal(V6_LAST_HEXTET, 0x3000);
+
+  // Each bucket is a whole number of hextets wide and every registry boundary
+  // lands on a bucket edge, so a bar can never sit on the wrong side of a tick.
+  const perBucket = (V6_LAST_HEXTET - V6_FIRST_HEXTET) / BUCKETS;
+  assert.equal(perBucket, 16);
+  for (const r of V6_REGISTRIES) {
+    assert.equal((r.hextet - V6_FIRST_HEXTET) % perBucket, 0, `${r.name} must start on a bucket edge`);
+  }
+
+  assert.equal(bucketOf(6, parseCidr('2000::/16').base), 0, 'the range starts at the first bucket');
+  assert.ok(
+    bucketOf(6, parseCidr('2c00::/12').base) >= BUCKETS * 0.7,
+    'the last registry lands in the final quarter rather than halfway along',
+  );
+
+  // Every registry falls in its own bucket, in the order they are laid out.
+  const positions = V6_REGISTRIES.map((r) => bucketOf(6, parseCidr(`${r.hextet.toString(16)}::/12`).base));
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b), 'registries run left to right');
+  assert.equal(new Set(positions).size, positions.length, 'no two registries share a bucket');
+  assert.ok(positions.every((p) => p >= 0 && p < BUCKETS));
+
+  // Two RIPE blocks that used to collapse together now separate.
+  const ripe = bucketOf(6, parseCidr('2a00::/12').base);
+  const alsoRipe = bucketOf(6, parseCidr('2a14:2380::/29').base);
+  assert.ok(alsoRipe > ripe, 'allocations inside one registry spread out too');
+
+  // Past the end of the span there is nothing to show.
+  assert.equal(bucketOf(6, parseCidr('3000::/16').base), -1);
+  assert.equal(bucketOf(6, parseCidr('3fff::/16').base), -1);
   assert.equal(bucketOf(6, parseCidr('fe80::/10').base), -1);
 });
 

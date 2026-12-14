@@ -11,12 +11,26 @@ const WIDTH = 256;
 const HEIGHT = 46;
 const FLOOR = 2;
 
+/* Must match bucketOf() in src/lib/spacemap.js: the server sends the bars and
+   the browser places the ticks, and they have to land on the same columns. */
+const V6_FIRST = 0x2000;
+const V6_LAST = 0x3000;
+
+/** Where each registry's IPv6 range begins, as a fraction across the strip. */
+const V6_REGISTRIES = [
+  { hextet: 0x2400, name: 'APNIC' },
+  { hextet: 0x2600, name: 'ARIN' },
+  { hextet: 0x2800, name: 'LACNIC' },
+  { hextet: 0x2a00, name: 'RIPE' },
+  { hextet: 0x2c00, name: 'AFRINIC' },
+];
+
 /** Bucket index for a CIDR string, matching the server's bucketing. */
 export function bucketOfPrefix(prefix, family) {
   if (family === 6) {
     const head = parseInt(prefix.split(':')[0] || '0', 16);
-    if (!Number.isFinite(head) || head < 0x2000 || head > 0x3fff) return -1;
-    return Math.min(WIDTH - 1, Math.floor(((head - 0x2000) * WIDTH) / 0x2000));
+    if (!Number.isFinite(head) || head < V6_FIRST || head >= V6_LAST) return -1;
+    return Math.min(WIDTH - 1, Math.floor(((head - V6_FIRST) * WIDTH) / (V6_LAST - V6_FIRST)));
   }
   const octet = Number(prefix.split('.')[0]);
   return Number.isFinite(octet) ? Math.min(WIDTH - 1, Math.max(0, octet)) : -1;
@@ -69,9 +83,33 @@ export function renderSpaceMap(buckets, family, { added = [], removed = [], heig
   );
 }
 
-/** Axis labels under the map. */
+/**
+ * Axis under the map.
+ *
+ * IPv6 is labelled by registry rather than by hex, because that is the thing
+ * worth knowing: a bar under RIPE says where that country's addresses were
+ * handed out. The labels sit at the real position of each registry's range, so
+ * they line up with the bars above them.
+ */
 export function spaceMapAxis(family) {
-  return family === 6
-    ? '<div class="spacemap-axis"><span>2000::</span><span>2800::</span><span>3000::</span><span>3fff::</span></div>'
-    : '<div class="spacemap-axis"><span>0.0.0.0</span><span>64.0.0.0</span><span>128.0.0.0</span><span>192.0.0.0</span><span>255.0.0.0</span></div>';
+  if (family !== 6) {
+    return (
+      '<div class="spacemap-axis">' +
+      ['0.0.0.0', '64.0.0.0', '128.0.0.0', '192.0.0.0', '255.0.0.0'].map((l) => `<span>${l}</span>`).join('') +
+      '</div>'
+    );
+  }
+
+  const span = V6_LAST - V6_FIRST;
+  const ticks = V6_REGISTRIES.map(({ hextet, name }) => {
+    const left = (((hextet - V6_FIRST) / span) * 100).toFixed(2);
+    return (
+      `<span class="rir-tick" style="left:${left}%">` +
+      `<span class="rir-name">${name}</span>` +
+      `<span class="rir-hex">${hextet.toString(16)}::</span>` +
+      '</span>'
+    );
+  }).join('');
+
+  return `<div class="spacemap-axis rir-axis">${ticks}</div>`;
 }

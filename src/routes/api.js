@@ -416,19 +416,45 @@ router.get('/events', (req, res) => {
     total,
     limit,
     offset,
-    events: events.map((event) => ({ ...event, ...countryMeta(event.country) })),
+    events: events.map(decorateEvent),
   });
 });
 
 router.get('/events/:id', (req, res) => {
   const event = store.getEvent(Number(req.params.id));
   if (!event) throw fail(404, 'event not found');
-  res.json({ ...event, ...countryMeta(event.country) });
+  res.json(decorateEvent(event));
 });
 
 function countryMeta(code) {
   const info = countryInfo(code);
   return { countryName: info.name, countryNameFa: info.nameFa, flag: info.flag };
+}
+
+/**
+ * Attach the country's name and the sizes already split into a number and its
+ * unit.
+ *
+ * An IPv6 delta is the reason: a single /29 appearing is 2^99 addresses, which
+ * written out in full is a thirty-digit number that means nothing to a reader
+ * and is wide enough to break any layout it lands in. Expressed in /64 subnets
+ * — the unit people actually reason about — the same change reads as 34.3B.
+ */
+function decorateEvent(event) {
+  const decorated = { ...event, ...countryMeta(event.country) };
+
+  if (event.addressDelta != null) {
+    const delta = BigInt(event.addressDelta);
+    decorated.addressDeltaParts = {
+      ...describeCountParts(event.family, delta < 0n ? -delta : delta),
+      sign: delta < 0n ? '-' : '+',
+      zero: delta === 0n,
+    };
+  }
+  if (event.addressCountAfter != null) {
+    decorated.addressCountAfterParts = describeCountParts(event.family, BigInt(event.addressCountAfter));
+  }
+  return decorated;
 }
 
 /* -------------------------------------------------------------------------- */

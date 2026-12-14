@@ -254,6 +254,12 @@ body[dir="rtl"] .readout .label { letter-spacing: 0; text-transform: none; font-
   font-variant-numeric: tabular-nums;
 }
 .readout .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* A measured quantity and the unit it is counted in, so the number never has
+   to carry the unit's weight. No size may widen its box. */
+.readout .value.size { font-size: 17px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.size-unit { font-size: 11px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.readout .value { overflow-wrap: anywhere; }
 .readout .value.ok { color: var(--green); }
 .readout .value.warn { color: var(--amber); }
 .readout .value.bad { color: var(--red); }
@@ -283,6 +289,40 @@ body[dir="rtl"] .readout .label { letter-spacing: 0; text-transform: none; font-
   color: var(--faint);
   margin-top: 3px;
   letter-spacing: 0.04em;
+}
+
+/* The IPv6 axis names registries instead of hex, and each label sits at the
+   real position of that registry's range so it lines up with the bars. */
+.rir-axis {
+  position: relative;
+  display: block;
+  height: 26px;
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.rir-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.rir-tick::before {
+  content: "";
+  width: 1px;
+  height: 4px;
+  background: var(--line-strong);
+}
+.rir-name { color: var(--muted); font-size: 9.5px; letter-spacing: 0.08em; }
+.rir-hex { color: var(--faint); font-size: 9px; }
+
+@media (max-width: 560px) {
+  /* Five names will not fit on a phone; the hex alone still locates the bar. */
+  .rir-name { display: none; }
+  .rir-axis { height: 16px; }
 }
 
 .map-legend {

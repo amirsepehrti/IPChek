@@ -1,5 +1,15 @@
 import { api } from './api.js';
-import { applyTranslations, formatNumber, formatRelative, formatStamp, getLocale, isRtl, setLocale, t } from './i18n.js';
+import {
+  applyTranslations,
+  formatBlocks,
+  formatNumber,
+  formatRelative,
+  formatStamp,
+  getLocale,
+  isRtl,
+  setLocale,
+  t,
+} from './i18n.js';
 import { renderSpaceMap, spaceMapAxis } from './spacemap.js';
 
 /* -------------------------------------------------------------------------- */
@@ -135,6 +145,23 @@ function hostOf(url) {
   } catch {
     return url;
   }
+}
+
+/**
+ * Render a size the API has already split into a number and its unit.
+ *
+ * IPv6 totals are counted in /64 subnets rather than addresses: a single /29
+ * is 2^99 addresses, a thirty-digit figure that tells a reader nothing and is
+ * wide enough to break the box it sits in.
+ */
+function sizeMarkup(parts, { signed = false } = {}) {
+  if (!parts || parts.zero) return '<span class="muted">—</span>';
+  const sign = signed ? (parts.sign === '-' ? '\u2212' : '+') : '';
+  const unit =
+    parts.unit === 'subnets64'
+      ? '<span class="size-unit ltr">\u00d7 /64</span>'
+      : `<span class="size-unit">${escape(t('common.addresses'))}</span>`;
+  return `<span class="ltr">${escape(sign + parts.value)}</span> ${unit}`;
 }
 
 function emptyState(title, body, cta) {
@@ -724,7 +751,7 @@ function eventText(event) {
   if (event.type === 'error') return event.message || t('changes.error');
   if (event.type === 'baseline') return t('changes.msgBaseline', { n: formatNumber(event.prefixCountAfter ?? 0) });
   if (event.addedCount === 0 && event.removedCount === 0) return t('changes.msgReorg');
-  return t('changes.msgChange', { a: formatNumber(event.addedCount), r: formatNumber(event.removedCount) });
+  return t('changes.msgChange', { a: formatBlocks(event.addedCount), r: formatBlocks(event.removedCount) });
 }
 
 function eventRow(event) {
@@ -805,9 +832,10 @@ async function openEvent(id) {
         map =
           renderSpaceMap(data.buckets, event.family, { added: event.added, removed: event.removed }) +
           spaceMapAxis(event.family) +
+          // The heading above already says what the bars are; the legend only
+          // has to explain the two overlay colours.
           (hasDelta
             ? `<div class="map-legend">
-                 <span><i style="background:var(--${event.family === 6 ? 'cyan' : 'amber'})"></i>${escape(t('detail.spaceMap'))}</span>
                  <span><i style="background:var(--green)"></i>${escape(t('changes.addedBlocks'))}</span>
                  <span><i style="background:var(--red)"></i>${escape(t('changes.removedBlocks'))}</span>
                </div>`
@@ -828,22 +856,11 @@ async function openEvent(id) {
     // A baseline has nothing to compare against and an error has no data at
     // all, so neither gets the added/removed columns.
     const isChange = event.type === 'change';
-    const deltaReadout = isChange
-      ? `<div class="readout">
-           <div class="label">${escape(t('changes.addressCount'))}</div>
-           <div class="value ltr" style="font-size:16px">${
-             event.addressDelta && event.addressDelta !== '0'
-               ? (event.addressDelta.startsWith('-') ? '−' : '+') +
-                 formatNumber(BigInt(event.addressDelta.replace('-', '')))
-               : '—'
-           }</div>
-         </div>`
-      : `<div class="readout">
-           <div class="label">${escape(t('changes.addressCount'))}</div>
-           <div class="value ltr" style="font-size:16px">${
-             event.addressCountAfter ? formatNumber(BigInt(event.addressCountAfter)) : '—'
-           }</div>
-         </div>`;
+    const size = isChange ? event.addressDeltaParts : event.addressCountAfterParts;
+    const deltaReadout = `<div class="readout">
+      <div class="label">${escape(t('changes.addressCount'))}</div>
+      <div class="value size">${sizeMarkup(size, { signed: isChange })}</div>
+    </div>`;
 
     dialog.innerHTML = `
       <div class="dialog-head">
