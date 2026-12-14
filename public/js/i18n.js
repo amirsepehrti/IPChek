@@ -150,7 +150,9 @@ const STRINGS = {
     'changes.detectedAt': 'Detected at',
     'changes.nothingElse': 'That is everything.',
     'changes.msgBaseline': 'First recording — {n} prefixes stored',
-    'changes.msgChange': '{a} blocks added, {r} blocks removed',
+    'changes.msgChange': '{a} added, {r} removed',
+    'changes.blocksOne': '1 block',
+    'changes.blocksMany': '{n} blocks',
     'changes.msgReorg': 'Same address space, split into different prefixes',
     'changes.currentPrefixes': 'Prefixes recorded',
 
@@ -319,7 +321,9 @@ const STRINGS = {
     'changes.detectedAt': 'زمان تشخیص',
     'changes.nothingElse': 'همه موارد نمایش داده شد.',
     'changes.msgBaseline': 'اولین ثبت — {n} پیشوند ذخیره شد',
-    'changes.msgChange': '{a} بلوک افزوده، {r} بلوک حذف شد',
+    'changes.msgChange': '{a} افزوده، {r} حذف شد',
+    'changes.blocksOne': 'یک بلوک',
+    'changes.blocksMany': '{n} بلوک',
     'changes.msgReorg': 'همان فضای آدرس، با تقسیم‌بندی متفاوت پیشوندها',
     'changes.currentPrefixes': 'پیشوندهای ثبت‌شده',
 
@@ -430,6 +434,11 @@ export function formatRelative(iso) {
     }
   }
   return '';
+}
+
+/** "1 block" / "4 blocks" — English inflects the noun, Persian does not. */
+export function formatBlocks(count) {
+  return count === 1 ? t('changes.blocksOne') : t('changes.blocksMany', { n: formatNumber(count) });
 }
 
 /**
